@@ -266,6 +266,7 @@ function createGauge(canvas) {
   const hingeY = 609;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let position = 0.5;
+  let neutralResult = false;
   let animation = 0;
 
   function segment(radiusX, radiusY, start, end, color) {
@@ -289,7 +290,7 @@ function createGauge(canvas) {
     ctx.restore();
   }
 
-  function draw() {
+  function draw(displayPosition = position) {
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, width, height);
@@ -303,7 +304,7 @@ function createGauge(canvas) {
 
     ctx.save();
     ctx.translate(cx, hingeY);
-    ctx.rotate((position - 0.5) * 2.64);
+    ctx.rotate((displayPosition - 0.5) * 2.64);
     ctx.fillStyle = '#14202c';
     ctx.beginPath();
     ctx.moveTo(0, -278);
@@ -314,7 +315,7 @@ function createGauge(canvas) {
     ctx.fill();
     ctx.beginPath();
     ctx.arc(0, 0, 19, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = neutralResult ? '#f2be54' : '#fff';
     ctx.fill();
     ctx.restore();
   }
@@ -331,12 +332,14 @@ function createGauge(canvas) {
     draw();
   }
 
-  new ResizeObserver(resize).observe(canvas);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(resize).observe(canvas);
   window.addEventListener('resize', resize);
   resize();
-  return (nextPosition) => {
+  return (nextPosition, analysed = false) => {
     cancelAnimationFrame(animation);
-    if (reducedMotion.matches || Math.abs(position - nextPosition) < 0.001) {
+    neutralResult = analysed && nextPosition === 0.5;
+    const samePosition = Math.abs(position - nextPosition) < 0.001;
+    if (reducedMotion.matches || (samePosition && !analysed)) {
       position = nextPosition;
       draw();
       return;
@@ -346,7 +349,9 @@ function createGauge(canvas) {
     function frame(time) {
       const progress = Math.min(1, (time - start) / 420);
       position = from + (nextPosition - from) * (1 - (1 - progress) ** 3);
-      draw();
+      // A short movement acknowledges a check even if its final position did not change.
+      const nudge = samePosition && progress < 1 ? 0.035 * Math.sin(progress * Math.PI * 2) * (1 - progress) : 0;
+      draw(position + nudge);
       if (progress < 1) animation = requestAnimationFrame(frame);
     }
     animation = requestAnimationFrame(frame);
@@ -368,11 +373,11 @@ function createGauge(canvas) {
 
     function silence() {
       buzzer.pause();
-      buzzer.currentTime = 0;
+      if (buzzer.readyState > 0) buzzer.currentTime = 0;
     }
 
-    function updateNeedle(position, description) {
-      moveNeedle(position);
+    function updateNeedle(position, description, analysed = false) {
+      moveNeedle(position, analysed);
       canvas.setAttribute('aria-label', `English style gauge, ${description}`);
     }
 
@@ -390,9 +395,9 @@ function createGauge(canvas) {
         : analyse(input.value);
       const descriptions = {
         high: 'Indian English patterns detected.', low: 'Low similarity.',
-        uncertain: 'Uncertain style signal.', unscored: 'Neutral.', meme: 'Meme result.',
+        uncertain: 'Uncertain style signal.', unscored: 'Not enough text to analyse.', meme: 'Meme result.',
       };
-      updateNeedle(position, descriptions[verdict]);
+      updateNeedle(position, descriptions[verdict], true);
       if ((verdict === 'high' || verdict === 'meme') && sound.checked) {
         buzzer.play().catch(() => {});
       }
