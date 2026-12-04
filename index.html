@@ -43,18 +43,28 @@ const functionWords = new Set(`
 `.trim().split(/\s+/));
 const chatWords = new Set('bro bruh cuz gonna gotta idk imo lemme nah pls plz rn tbh thx wanna yep yup'.split(' '));
 
-// These patterns are examples of documented usage. Many occur in other varieties as well.
+// Strength describes how useful the construction is as evidence on its own.
+// Weak patterns also occur regularly in other English varieties.
 const markers = [
-  ['focus-itself', /\b(?:today|tomorrow|yesterday|now|here|there|then|tonight|this (?:morning|evening|week)|next week|last week) itself\b/u, 'Time or place followed by emphatic “itself”.'],
-  ['focus-only', /\b(?:today|tomorrow|yesterday|here|there|tonight|that day|like this|like that) only(?=[\t ]*[.!?,;:]|$)/mu, 'Clause-final “only” can put focus on time, place, or manner.'],
-  ['tag-na', /\bna\s*\?/u, '“Na?” can ask for confirmation in several South Asian varieties.'],
-  ['tag-no', /,\s*no\s*\?/u, 'Clause-final “no?” can function as a confirmation tag.'],
-  ['yaar', /\byaa+r\b/u, 'An informal form of address used across South Asia.'],
-  ['prepone', /\b(?:prepone[ds]?|preponing)\b/u, '“Prepone” means moving something to an earlier time.'],
-  ['needful', /\b(?:do|doing|done) the needful\b/u, 'An established formula in formal correspondence.'],
-  ['out-of-station', /\bout of station\b/u, 'This expression can mean “out of town”.'],
-  ['discuss-about', /\bdiscuss(?:ed|es|ing)? about\b/u, 'This verb and preposition combination is documented in Indian English.'],
-  ['comprise-of', /\bcompris(?:e|es|ed|ing) of\b/u, '“Comprise of” also appears in several other English varieties.'],
+  ['prepone', /\b(?:prepone[ds]?|preponing)\b/gu, 'scheduling', 'strong'],
+  ['out-of-station', /\b(?:am|is|are|was|were|be|been|being|going|staying|remain(?:s|ed)?|will be|i'm|we're|they're|he's|she's)\s+out of station\b/gu, 'travel', 'strong'],
+  ['good-name', /\b(?:what (?:is|was)|what's|may i (?:know|ask)|can i (?:know|ask)|could i (?:know|ask)) your good name\b/gu, 'introductions', 'strong'],
+  ['batchmate', /\bbatch[-‑]?mates?\b/gu, 'education', 'strong'],
+  ['co-in-law', /\bco[-‑](?:brothers?|sisters?)(?:[-‑]in[-‑]laws?)?\b/gu, 'kinship', 'strong'],
+  ['give-missed-call', /\bgiv(?:e|es|ing) (?:me|us|him|her|them) a missed call\b/gu, 'telephone', 'strong'],
+  ['focus-itself', /\b(?:today|tomorrow|yesterday|now|here|there|then|tonight|(?:this|that|next|last) (?:morning|evening|week|month|year)) itself\b/gu, 'focus', 'support'],
+  ['focus-itself-pp', /\b(?:in|at|from|by|on|among)\s+(?:[a-z]+\s+){1,5}itself\b/gu, 'focus', 'weak'],
+  ['focus-only', /\b(?:today|tomorrow|yesterday|here|there|tonight|that day|like this|like that) only(?=[\t ]*[.!?,;:]|$)|\brecently only(?=\s+in\b)/gmu, 'focus', 'weak'],
+  ['focus-only-pp', /\b(?:in|at|nearby to)\s+(?:[a-z]+\s+){1,5}only(?=[\t ]*[.!?,;:]|$)/gmu, 'focus', 'weak'],
+  ['tag-na', /\bna[\t ]*\?/gu, 'tag', 'support'],
+  ['tag-no', /\bno[\t ]*\?/gu, 'tag', 'weak'],
+  ['tag-isnt-it', /\bisn't it[\t ]*\?/gu, 'tag', 'weak'],
+  ['yaar', /\byaa+r\b/gu, 'address', 'support'],
+  ['needful', /\b(?:do|doing|done) the needful\b/gu, 'correspondence', 'support'],
+  ['timepass', /\btime[-‑]?pass\b/gu, 'leisure', 'support'],
+  ['cousin-sibling', /\bcousin[-‑ ](?:brother|sister)s?\b/gu, 'kinship', 'support'],
+  ['discuss-about', /\bdiscuss(?:ed|es|ing)? about\b/gu, 'verb-pattern', 'weak'],
+  ['comprise-of', /\bcompris(?:e|es|ed|ing) of\b/gu, 'verb-pattern', 'weak'],
 ];
 
 function cleanText(text) {
@@ -74,10 +84,29 @@ function cleanText(text) {
 const wordPattern = /\p{L}+(?:'\p{L}+)*/gu;
 const latinPattern = /^[a-z]+(?:'[a-z]+)*$/u;
 
+function unquotedEvidence(text) {
+  const wrapped = text.match(/^(?:"([^"\n]*)"|“([^”\n]*)”|'([^'\n]*)'|‘([^’\n]*)’)$/u);
+  if (wrapped) return wrapped.slice(1).find((part) => part !== undefined);
+  return text.replace(/`[^`\n]*`|["“][^"”\n]*["”]|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])/gu, ' | ');
+}
+
+function markerInContext(text, match, family, id) {
+  const prefix = text.slice(Math.max(0, match.index - 240), match.index).split(/[.!?;|\n]/u).at(-1);
+  const matchEnd = match.index + match[0].length;
+  const suffix = text.slice(matchEnd, matchEnd + 48);
+  if (/\b(?:the\s+)?(?:word|term|expression|phrase|pronounced|spelled|meaning of|definition of)\s*$/u.test(prefix)
+      || /^\s*(?:means\b|stands for\b|is\s+(?:a word|an expression|a phrase|slang)\b)/u.test(suffix)) return false;
+  if (id === 'focus-only' && /\b(?:for|available|valid)\s+$/u.test(prefix)) return false;
+  if (family !== 'tag') return true;
+  if ((prefix.match(wordPattern) ?? []).length < 3 || /\b(?:say|said|reply|replied|either|or|why|to|in|from|at)\s+$/u.test(prefix)) return false;
+  return id !== 'tag-isnt-it' || /\b(?:i|you|we|they|are|were|have|had|can|will|should|do|did)\b/u.test(prefix);
+}
+
 function observedMarkers(text) {
-  return markers.flatMap(([id, pattern, description]) => {
-    const match = pattern.exec(text);
-    return match ? [{ id, phrase: match[0], description }] : [];
+  const evidence = unquotedEvidence(text);
+  return markers.flatMap(([id, pattern, family, strength]) => {
+    const match = [...evidence.matchAll(pattern)].find((hit) => markerInContext(evidence, hit, family, id));
+    return match ? [{ id, phrase: match[0], family, strength }] : [];
   });
 }
 
@@ -151,7 +180,7 @@ const apostropheForms = new Map([...functionWords]
   .filter((word) => word.includes("'"))
   .map((word) => [word.replace("'", ''), word]));
 const subjects = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'it']);
-const protectedForms = new Set(['yaar', 'na', 'prepone', 'preponed', 'prepones', 'preponing', 'needful']);
+const protectedForms = new Set(['yaar', 'na', 'prepone', 'preponed', 'prepones', 'preponing', 'needful', 'batchmate', 'batchmates', 'timepass']);
 const alphabet = 'abcdefghijklmnopqrstuvwxyz';
 
 function swapNeighbors(word, index) {
@@ -200,7 +229,9 @@ function correctWord(word, next, isKnown) {
 function normalizeEnglish(cleaned, isKnown) {
   const shortExpanded = cleaned.replace(/(?<![\p{L}\p{N}])(?:w\/o|w\/)(?!\p{L})/gu, (match) =>
     match === 'w/' ? 'with' : 'without')
-    .replace(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu, (word) => shorthand.get(word) ?? word);
+    .replace(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu, (word) => shorthand.get(word) ?? word)
+    .replace(/\b(i|you|he|she|it|we|they)([\t ]+)(cant|wont)(?=[\t ]+(?:be|have|do|go|get|see|say|help|make|think|believe|take|come|wait|tell|find|give|understand)\b)/gu,
+      (_match, subject, space, modal) => `${subject}${space}${modal === 'cant' ? "can't" : "won't"}`);
   const entries = [...shortExpanded.matchAll(wordPattern)];
   let offset = 0;
   const pieces = [];
@@ -216,20 +247,18 @@ function normalizeEnglish(cleaned, isKnown) {
   return { normalized: pieces.join(''), shortExpanded };
 }
 
-const markerFamilies = new Map([
-  ['focus-itself', 'focus'], ['focus-only', 'focus'], ['tag-na', 'tag'],
-  ['yaar', 'address'], ['prepone', 'lexical'], ['out-of-station', 'lexical'],
-  ['needful', 'lexical'], ['discuss-about', 'verb-pattern'],
-]);
-const anchorMarkers = new Set(['focus-itself', 'prepone', 'out-of-station']);
-
 function styleVerdict(sample, probability, model) {
   const cutoff = model.cutoffs[lengthBand(sample.wordCount)];
-  if (cutoff.high !== null) {
-    const ids = sample.found.map((match) => match.id);
-    const families = new Set(ids.map((id) => markerFamilies.get(id)).filter(Boolean));
-    if ((families.size > 1 && ids.some((id) => anchorMarkers.has(id)))
-      || (probability >= cutoff.high && ids.length)) return 'high';
+  const supporting = sample.found.filter(({ strength }) => strength !== 'weak');
+  if (sample.functionCount > 0 && supporting.some(({ strength }) => strength === 'strong')) return 'high';
+  if (probability === null) return 'unscored';
+  if (cutoff.high !== null && sample.functionCount > 0) {
+    if (new Set(supporting.map(({ family }) => family)).size > 1) return 'high';
+    if (supporting.length && probability >= cutoff.high) return 'high';
+    // Shared constructions are useful only when the independent score agrees more strongly.
+    if (probability >= Math.max(0.62, cutoff.high) && sample.found.some(({ id }) => id === 'focus-only')) return 'high';
+    if (probability >= Math.max(0.72, cutoff.high) && sample.found.some(({ id }) => id === 'tag-no')) return 'high';
+    if (probability >= Math.max(0.80, cutoff.high) && sample.found.some(({ id }) => id === 'focus-only-pp')) return 'high';
   }
   return probability <= cutoff.low ? 'low' : 'uncertain';
 }
@@ -246,9 +275,9 @@ function createTextAnalyser(model) {
     sample.fingerprint = (raw.match(wordPattern) ?? []).join(' ');
     const state = assessText(sample, dictionary);
     const score = state === 'eligible' ? scoreFeatures(sample, model) : null;
-    const verdict = score === null ? 'unscored' : styleVerdict(sample, score, model);
+    const verdict = state === 'eligible' ? styleVerdict(sample, score, model) : 'unscored';
     const cutoff = model.cutoffs[lengthBand(sample.wordCount)];
-    const position = verdict === 'high' ? Math.max(score, cutoff.high) : verdict === 'low' ? score : 0.5;
+    const position = verdict === 'high' ? Math.max(score ?? 0, cutoff.high ?? 0.63) : verdict === 'low' ? score : 0.5;
     return { sample, state, score, verdict, position, normalized };
   };
 }
