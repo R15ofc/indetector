@@ -266,7 +266,6 @@ function createGauge(canvas) {
   const hingeY = 609;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let position = 0.5;
-  let neutralResult = false;
   let animation = 0;
 
   function segment(radiusX, radiusY, start, end, color) {
@@ -315,7 +314,7 @@ function createGauge(canvas) {
     ctx.fill();
     ctx.beginPath();
     ctx.arc(0, 0, 19, 0, Math.PI * 2);
-    ctx.fillStyle = neutralResult ? '#f2be54' : '#fff';
+    ctx.fillStyle = '#fff';
     ctx.fill();
     ctx.restore();
   }
@@ -337,7 +336,6 @@ function createGauge(canvas) {
   resize();
   return (nextPosition, analysed = false) => {
     cancelAnimationFrame(animation);
-    neutralResult = analysed && nextPosition === 0.5;
     const samePosition = Math.abs(position - nextPosition) < 0.001;
     if (reducedMotion.matches || (samePosition && !analysed)) {
       position = nextPosition;
