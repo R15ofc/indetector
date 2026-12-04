@@ -154,6 +154,10 @@ const subjects = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'it']);
 const protectedForms = new Set(['yaar', 'na', 'prepone', 'preponed', 'prepones', 'preponing', 'needful']);
 const alphabet = 'abcdefghijklmnopqrstuvwxyz';
 
+function swapNeighbors(word, index) {
+  return word.slice(0, index) + word[index + 1] + word[index] + word.slice(index + 2);
+}
+
 function oneEditCandidates(word, isKnown) {
   const candidates = new Set();
   const add = (value) => {
@@ -164,7 +168,7 @@ function oneEditCandidates(word, isKnown) {
     const before = word.slice(0, index);
     const after = word.slice(index + 1);
     if (index < word.length) add(before + after);
-    if (index + 1 < word.length) add(before + word[index + 1] + word[index] + word.slice(index + 2));
+    if (index + 1 < word.length) add(swapNeighbors(word, index));
     for (const letter of alphabet) {
       if (index < word.length && word[index] !== letter) add(before + letter + after);
       add(before + letter + word.slice(index));
@@ -174,7 +178,11 @@ function oneEditCandidates(word, isKnown) {
 }
 
 function correctWord(word, next, isKnown) {
-  if (!latinPattern.test(word) || isKnown(word) || word.length < 4 || word.length > 30) return word;
+  if (!latinPattern.test(word) || isKnown(word) || word.length < 3 || word.length > 30) return word;
+  if (word.length === 3) {
+    const swaps = [swapNeighbors(word, 0), swapNeighbors(word, 1)].filter((candidate) => functionWords.has(candidate));
+    return swaps.length === 1 ? swaps[0] : word;
+  }
   const repeats = new Set([
     word.replace(/([a-z])\1{2,}/g, '$1$1'),
     word.replace(/([a-z])\1{2,}/g, '$1'),
